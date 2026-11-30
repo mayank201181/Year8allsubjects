@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Year 8 All Subjects</title>
-<meta name="description" content="Vanshika's Year 8 launcher: one page linking every subject study dashboard.">
+<meta name="description" content="Your Year 8 launcher: one page linking every subject study dashboard.">
 <meta name="theme-color" content="#f4f1ea" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#14181d" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -164,13 +164,49 @@ h2 {
 .save strong { color: var(--ink); }
 .save ul { margin: 8px 0 0; padding-left: 18px; }
 footer { margin-top: 28px; font-size: .78rem; color: var(--muted); text-align: center; }
+.eyebrow-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.eyebrow-row .eyebrow { margin: 0; }
+/* ---- visitor first name: greeting, "Change name", first-visit card ---- */
+.eyebrow-row { min-width: 0; }
+#greeting { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.name-change {
+  appearance: none; border: 0; background: none; padding: 4px 0; margin: 0; font: inherit; font-size: .78rem;
+  color: var(--muted); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; white-space: nowrap;
+}
+.name-change:hover { color: var(--ink); }
+.name-gate {
+  position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center;
+  padding: 16px; background: rgba(0,0,0,.5); overflow-y: auto;
+}
+.name-gate[hidden] { display: none; }
+.name-gate form {
+  width: 100%; max-width: 22rem; padding: 24px; border-radius: 18px; border: 1px solid var(--line);
+  background: var(--card); color: var(--ink); box-shadow: 0 20px 50px rgba(0,0,0,.25);
+}
+.name-gate .wave { font-size: 2.2rem; line-height: 1; }
+.name-gate label { display: block; margin-top: 8px; font-size: 1.25rem; font-weight: 800; }
+.name-gate .hint { margin: 4px 0 0; font-size: .88rem; line-height: 1.45; color: var(--muted); }
+.name-gate input {
+  display: block; width: 100%; box-sizing: border-box; margin-top: 16px; padding: 11px 12px; font: inherit; font-size: 1rem;
+  color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+}
+.name-gate .err { margin: 8px 0 0; font-size: .88rem; font-weight: 700; color: #c0392b; }
+.name-gate .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.name-gate button {
+  appearance: none; min-height: 44px; padding: 10px 16px; border-radius: 12px; font: inherit; font-size: .92rem; font-weight: 800;
+  cursor: pointer; border: 1px solid var(--line); background: var(--card); color: var(--ink);
+}
+.name-gate button[type=submit] { flex: 1; border-color: transparent; background: var(--ink); color: var(--card); }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <p class="eyebrow" id="greeting">Year 8</p>
+    <div class="eyebrow-row">
+      <p class="eyebrow" id="greeting">Year 8</p>
+      <button type="button" class="name-change" id="nameChange" hidden>Change name</button>
+    </div>
     <h1>Year 8 All Subjects</h1>
     <p class="lede">Every subject's study dashboard in one place. Tap a subject to open its guides, quizzes and practice papers.</p>
     <a class="continue" id="continue" href="#"></a>
@@ -193,6 +229,151 @@ footer { margin-top: 28px; font-size: .78rem; color: var(--muted); text-align: c
 
   <footer>All 7 Year 8 subject study dashboards are live.</footer>
 </div>
+
+<div class="name-gate" id="nameGate" role="dialog" aria-modal="true" aria-labelledby="nameGateLabel" hidden>
+  <form id="nameGateForm" novalidate>
+    <div class="wave" aria-hidden="true">👋</div>
+    <label for="nameGateInput" id="nameGateLabel">What’s your first name?</label>
+    <p class="hint" id="nameGateHint">Just a first name, so the hub can say hello. No password or email, and it stays on this device.</p>
+    <input id="nameGateInput" name="first-name" type="text" maxlength="48" autocomplete="given-name" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="e.g. Sam" aria-describedby="nameGateHint">
+    <p class="err" id="nameGateError" role="alert" hidden></p>
+    <div class="row">
+      <button type="submit">Continue</button>
+      <button type="button" id="nameGateCancel" hidden>Cancel</button>
+    </div>
+  </form>
+</div>
+
+<script>
+// ---- Visitor first name (same key and rules as the subject apps' lib/visitor.ts) ----
+(function visitorName() {
+  const VISITOR_KEY = "studyhub.name";
+  const NAME_MAX = 24;
+  const NAME_RE = /^[\p{L}\p{M}][\p{L}\p{M} '’-]*$/u;
+  const APP = "Year8allsubjects";
+  const VISIT_LOG_URL = ""; // empty = visit logging is off
+  let memoryName = null; // used for this visit when the browser blocks storage
+
+  function cleanName(raw) {
+    if (typeof raw !== "string") return null;
+    const name = raw.normalize("NFC").replace(/\s+/g, " ").trim();
+    const length = Array.from(name).length;
+    if (length < 1 || length > NAME_MAX) return null;
+    return NAME_RE.test(name) ? name : null;
+  }
+  function readName() {
+    try {
+      const stored = cleanName(localStorage.getItem(VISITOR_KEY));
+      if (stored) return stored;
+    } catch {}
+    return memoryName;
+  }
+  function saveName(raw) {
+    const name = cleanName(raw);
+    if (!name) return null;
+    memoryName = name;
+    try { localStorage.setItem(VISITOR_KEY, name); } catch {}
+    return name;
+  }
+  // "#name=Maya", "#name=Maya&tab=2" or "#section&name=Maya": take the name off the address bar;
+  // keep it only when this device has no name yet.
+  function consumeFragment() {
+    const body = (location.hash || "").replace(/^#/, "");
+    if (!body) return;
+    const parts = body.split("&");
+    const index = parts.findIndex(part => part.startsWith("name="));
+    if (index < 0) return;
+    let carried = null;
+    try { carried = cleanName(decodeURIComponent(parts[index].slice(5).replace(/\+/g, " "))); } catch {}
+    parts.splice(index, 1);
+    try {
+      history.replaceState(history.state, "", location.pathname + location.search + (parts.length ? "#" + parts.join("&") : ""));
+    } catch {}
+    if (!readName() && carried) saveName(carried);
+  }
+  function logVisit(name) {
+    if (!VISIT_LOG_URL || !name) return;
+    try {
+      if (sessionStorage.getItem("studyhub.visit")) return;
+      sessionStorage.setItem("studyhub.visit", "1");
+    } catch {}
+    try { navigator.sendBeacon(VISIT_LOG_URL, JSON.stringify({ name, app: APP, ts: Date.now() })); } catch {}
+  }
+
+  const gate = document.getElementById("nameGate");
+  const form = document.getElementById("nameGateForm");
+  const input = document.getElementById("nameGateInput");
+  const error = document.getElementById("nameGateError");
+  const cancel = document.getElementById("nameGateCancel");
+  const changeBtn = document.getElementById("nameChange");
+  const page = document.querySelector(".wrap");
+
+  function announce() {
+    const name = readName();
+    changeBtn.hidden = !name;
+    document.dispatchEvent(new CustomEvent("studyhub:name"));
+    if (name) logVisit(name);
+  }
+  function openGate(changing) {
+    input.value = changing ? (readName() || "") : "";
+    error.hidden = true;
+    input.removeAttribute("aria-invalid");
+    cancel.hidden = !changing;
+    gate.hidden = false;
+    if (page) page.inert = true;
+    input.focus();
+    input.select();
+  }
+  function closeGate() {
+    gate.hidden = true;
+    if (page) page.inert = false;
+    if (!changeBtn.hidden) changeBtn.focus();
+  }
+  form.addEventListener("submit", e => {
+    e.preventDefault();
+    if (!saveName(input.value)) {
+      error.textContent = input.value.trim()
+        ? "Use letters only (spaces, hyphens and apostrophes are fine), up to " + NAME_MAX + " characters."
+        : "Please type your first name.";
+      error.hidden = false;
+      input.setAttribute("aria-invalid", "true");
+      input.focus();
+      return;
+    }
+    announce();
+    closeGate();
+  });
+  input.addEventListener("input", () => { error.hidden = true; input.removeAttribute("aria-invalid"); });
+  cancel.addEventListener("click", closeGate);
+  changeBtn.addEventListener("click", () => openGate(true));
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && !gate.hidden && readName()) closeGate();
+  });
+
+  // Links to the subject apps (*.vercel.app) carry the name along so it is not asked again there.
+  // Links that already have a fragment, and links to anywhere else, are left alone.
+  function decorate(e) {
+    const link = e.target instanceof Element ? e.target.closest("a[href]") : null;
+    if (!link) return;
+    const plain = link.dataset.plainHref || link.getAttribute("href");
+    const name = readName();
+    if (!plain || !name) return;
+    let url;
+    try { url = new URL(plain, location.href); } catch { return; }
+    if (url.protocol !== "https:") return;
+    if (!url.hostname.toLowerCase().endsWith(".vercel.app")) return;
+    if (url.origin === location.origin || url.hash || plain.includes("#")) return;
+    link.dataset.plainHref = plain;
+    link.setAttribute("href", plain + "#name=" + encodeURIComponent(name));
+  }
+  document.addEventListener("click", decorate, true);
+  document.addEventListener("auxclick", decorate, true);
+
+  window.StudyHubVisitor = { name: readName, isValid: raw => cleanName(raw) !== null };
+  consumeFragment();
+  if (readName()) announce(); else openGate(false);
+})();
+</script>
 
 <script>
 // ---- Edit this list to add or change subjects. Leave url empty for "Being built". ----
@@ -293,14 +474,17 @@ document.addEventListener("click", e => {
   writeStore(store);
 });
 
-(function greet() {
+function greet() {
   const h = new Date().getHours();
   const part = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
-  document.getElementById("greeting").textContent = part + ", Vanshika";
-})();
+  const who = window.StudyHubVisitor ? window.StudyHubVisitor.name() : null;
+  document.getElementById("greeting").textContent = who ? part + ", " + who : part;
+}
+greet();
+document.addEventListener("studyhub:name", greet);
 
 render();
-// Refresh "last opened" labels when she comes back to this tab.
+// Refresh "last opened" labels when the student comes back to this tab.
 document.addEventListener("visibilitychange", () => { if (!document.hidden) render(); });
 </script>
 </body>
